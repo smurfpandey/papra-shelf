@@ -1,0 +1,38 @@
+{
+  "name": "paprashelf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "NODE_ENV=development tsx watch src/server/index.ts",
+    "build": "pnpm run build:web && pnpm run build:server",
+    "build:web": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "NODE_ENV=production node dist/server/index.js",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.4",
+    "dotenv": "^18.0.3",
+    "fastify": "^5.12.5",
+    "jose": "^6.2.12",
+    "kysely": "^0.29.6",
+    "openid-client": "^6.8.8",
+    "pg": "^8.23.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@svar-ui/vue-filemanager": "^2.6.0",
+    "@types/node": "^26.6.2",
+    "@types/pg": "^8.23.1",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.0",
+    "vue": "^3.5.43",
+    "vue-tsc": "^3.3.11"
+  }
+}

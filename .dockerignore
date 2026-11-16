@@ -1,0 +1,12 @@
+.git
+.github
+.gitignore
+node_modules
+dist
+coverage
+.pnpm-store
+.env
+.env.*
+*.log
+*.tsbuildinfo
+.vite
