@@ -46,7 +46,8 @@ paprashelf/
 │   │                 #   routes/ (HTTP), services/ (domain + all SQL), lib/ (infra)
 │   ├── web/          # Vue + SVAR explorer
 │   └── shared/       # models + Zod schemas, imported as source by both sides
-├── Dockerfile        # multi-stage: build once, serve one app
+├── Containerfile     # multi-stage: build once, serve one app
+├── compose.example.yml # reference-only example for running the image
 └── .github/workflows/publish.yml  # build + push image to GHCR
 ```
 
@@ -257,13 +258,16 @@ any other branch, so a large Universe is streamed 100 rows at a time.
 
 ## 10. Image and delivery
 
-* Multi-stage `Dockerfile` on Node 26: `pnpm build` (Vite → `dist/web`, tsc → `dist/server`),
+* Multi-stage `Containerfile` on Node 26: `pnpm build` (Vite → `dist/web`, tsc → `dist/server`),
   runtime installs production dependencies only and copies `dist` plus `migrations`; `CMD` runs
-  `node dist/server/index.js`; `EXPOSE` one port; `HEALTHCHECK` on `/healthz`. Vue/Vite are
-  build-time only and stay out of the runtime layer. The build copies the committed lockfile,
+  `node dist/server/index.js`; `EXPOSE` one port; `HEALTHCHECK` on `/healthz`. The runtime runs as
+  the unprivileged `node` user. Vue/Vite are build-time only and stay out of the runtime layer.
+  The build copies the committed lockfile and `pnpm-workspace.yaml` (pnpm build approvals),
   installs with `--frozen-lockfile`, and the `.dockerignore` keeps local env files, VCS state,
   and build output out of the context.
-* CI publishes to GHCR on tags/main. No Compose/proxy in this repo.
+* CI publishes to GHCR on main/workflow dispatch. `compose.example.yml` is a reference-only
+  example for people running the image; real deployment manifests and reverse-proxy config stay
+  in the deploy repo.
 * Runtime env the image needs: `PORT`, `APP_BASE_URL`, `DATABASE_URL`,
   `SESSION_SECRET`, `POCKETID_*`, `PAPRA_API_URL`, `PAPRA_API_TOKEN`, `PAPRA_ORG_ID`.
   `PAPRA_API_URL` is the Papra server origin (no `/api` suffix); the backend client

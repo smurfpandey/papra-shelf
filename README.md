@@ -15,9 +15,13 @@ pnpm dev               # http://localhost:3000
 Production is the same origin, just built:
 
 ```sh
-pnpm build             # dist/web (Vite) + dist/server + dist/shared (tsc)
+pnpm build             # dist/web (Vite) + dist/server (tsc)
 pnpm start
 ```
+
+For deploying the published container image, see `compose.example.yml` for a reference-only Compose
+setup with all required environment variables. Adapt it for your own reverse proxy, secrets, and
+Postgres; real deployment manifests belong in your deploy repo.
 
 `src/server` (Fastify: `/api/*`, `/auth/*`, Papra) serves `src/web` (Vue + SVAR explorer) itself —
 Vite in middleware mode in development, `dist/web` in production. `src/shared` holds the models and

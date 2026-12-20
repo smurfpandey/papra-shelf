@@ -79,8 +79,9 @@ if a change contradicts `architecture.md`, update the plan there first or do not
    the `/api/*` contract. `src/web` holds no authoritative state; TreeItems are adapted to the
    SVAR shape in `src/web/explorer/explorerAdapter.ts` and there is no mock data in `src/web/`.
 7. **One image, one process, one port.** Do not add services, sidecars, extra ports, or a second
-   dev server. Deployment (Compose, proxy, Postgres, Papra, HTTPS) lives in another repo — here
-   only `Dockerfile`, GHCR workflow, and documented env vars.
+   dev server. Real deployment (reverse proxy, Postgres, Papra, HTTPS) lives in another repo;
+   this repo ships the image (`Containerfile`), GHCR workflow, env docs, and a reference-only
+   `compose.example.yml` for people running it.
 8. **Stay small.** Folders, placements, upload/import/open/download proxy. Nothing that turns
    Shelf into a document manager.
 
@@ -94,7 +95,7 @@ if a change contradicts `architecture.md`, update the plan there first or do not
 * Call Papra from `src/web`, or leak `PAPRA_*` / `SESSION_SECRET` / `POCKETID_CLIENT_SECRET` into
   frontend code, logs, or the image layers unnecessarily.
 * Commit `node_modules/`, `dist/`, `.env`, or IDE state (see `.gitignore`).
-* Create Compose files, reverse-proxy configs, or homelab docs here — that is the deploy repo's job.
+* Add real deployment manifests (live Compose overrides, reverse-proxy configs, homelab docs) here — that remains the deploy repo's job; `compose.example.yml` is reference-only.
 
 ## 5. Env vars (reference; deployment repo owns values)
 
@@ -103,7 +104,7 @@ if a change contradicts `architecture.md`, update the plan there first or do not
 optional `TRUST_PROXY` (proxy IPs/CIDRs for correct client IPs behind a reverse proxy).
 `NODE_ENV` is set by the scripts (`pnpm dev` / `pnpm start`), not by hand: it picks the client
 strategy (Vite middleware vs `dist/web`).
-New server env requires: code default/dev handling, Dockerfile/CI pass-through if needed, and a
+New server env requires: code default/dev handling, Containerfile/CI pass-through if needed, and a
 one-line doc touch in `architecture.md` §10.
 
 ## 6. Definition of done for a change

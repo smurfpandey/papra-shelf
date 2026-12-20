@@ -1,0 +1,54 @@
+# Reference example only. Copy/adapt for your environment (do not deploy this file as-is).
+# This repo publishes the image; deployment/orchestration can live elsewhere.
+
+services:
+  paprashelf:
+    image: ghcr.io/<owner>/paprashelf:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_BASE_URL: "https://shelf.example.com" # public origin; PocketID callback = <APP_BASE_URL>/auth/callback
+      DATABASE_URL: "postgres://paprashelf:change-me@postgres:5432/paprashelf"
+      SESSION_SECRET: "<replace-with-at-least-32-bytes>"
+      POCKETID_BASE_URL: "https://id.example.com"
+      POCKETID_CLIENT_ID: "<pocketid-client-id>"
+      POCKETID_CLIENT_SECRET: "<pocketid-client-secret>"
+      PAPRA_API_URL: "https://papra.example.com" # Papra origin, no /api suffix
+      PAPRA_API_TOKEN: "<papra-api-token>"
+      PAPRA_ORG_ID: "<papra-organization-id>"
+      # TRUST_PROXY: "loopback,uniquelocal" # set only when behind a trusted reverse proxy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: paprashelf
+      POSTGRES_USER: paprashelf
+      POSTGRES_PASSWORD: change-me
+    volumes:
+      - paprashelf_pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  paprashelf_pg:
