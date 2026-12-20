@@ -99,6 +99,34 @@ export const DeleteEntriesResponseSchema = z.object({
   deletedPlacementIds: z.array(z.string().uuid()).max(500),
 });
 
+export const FolderSearchQuerySchema = z.object({
+  search: z.string().trim().min(1).max(200),
+});
+
+export const FolderPathNodeSchema = z.object({
+  id: z.string().uuid(),
+  parentId: z.string().uuid().nullable(),
+  name: FolderNameSchema,
+});
+
+export const FolderSearchResponseSchema = z.object({
+  matches: z.array(z.object({
+    folderId: z.string().uuid(),
+    path: z.array(FolderPathNodeSchema).min(1).max(1000),
+  })).max(200),
+  hasMore: z.boolean(),
+});
+
+export const FileUnfiledDocumentsSchema = z.object({
+  papraDocumentIds: z.array(z.string().min(1).max(512)).min(1).max(200)
+    .refine((ids) => new Set(ids).size === ids.length, "Duplicate document ids"),
+  folderId: z.string().uuid(),
+});
+
+export const FileUnfiledDocumentsResponseSchema = z.object({
+  filedDocumentIds: z.array(z.string().min(1).max(512)).max(200),
+});
+
 export const ImportDocumentSchema = z.object({
   papraDocumentId: z.string().min(1).max(512),
   folderId: z.string().uuid(),

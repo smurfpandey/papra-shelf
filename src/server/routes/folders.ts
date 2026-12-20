@@ -6,28 +6,37 @@ import {
   CreateFolderSchema,
   DeleteEntriesResponseSchema,
   DeleteEntriesSchema,
+  FileUnfiledDocumentsResponseSchema,
+  FileUnfiledDocumentsSchema,
+  FolderSearchQuerySchema,
+  FolderSearchResponseSchema,
   FolderParamsSchema,
   FolderSchema,
   MoveEntriesResponseSchema,
   MoveEntriesSchema,
   RenameFolderSchema,
 } from "../../shared/index.js";
-import { ConflictError, UnknownFolderError } from "../services/errors.js";
-import { createFolder, deleteEntries, moveEntries, renameFolder } from "../services/folders.js";
+import { fileUnfiledDocuments } from "../services/documents.js";
+import { createFolder, deleteEntries, moveEntries, renameFolder, searchFolders } from "../services/folders.js";
 
 export async function registerFolderRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/folders/search", async (request, reply) => {
+    const parsed = FolderSearchQuerySchema.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid folder search" });
+    return FolderSearchResponseSchema.parse(await searchFolders(parsed.data.search));
+  });
+
+  app.post("/api/folders/file-unfiled", async (request, reply) => {
+    const parsed = FileUnfiledDocumentsSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid filing request" });
+    const filedDocumentIds = await fileUnfiledDocuments(parsed.data);
+    return FileUnfiledDocumentsResponseSchema.parse({ filedDocumentIds });
+  });
+
   app.post("/api/folders", async (request, reply) => {
     const parsed = CreateFolderSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid folder" });
-    try {
-      return reply.code(201).send(FolderSchema.parse(await createFolder(parsed.data)));
-    } catch (error) {
-      if (error instanceof ConflictError) {
-        return reply.code(409).send({ error: "a folder with this name already exists here" });
-      }
-      if (error instanceof UnknownFolderError) return reply.code(400).send({ error: "unknown parent folder" });
-      throw error;
-    }
+    return reply.code(201).send(FolderSchema.parse(await createFolder(parsed.data)));
   });
 
   app.patch("/api/folders/:id", async (request, reply) => {
@@ -35,29 +44,16 @@ export async function registerFolderRoutes(app: FastifyInstance): Promise<void> 
     if (!params.success) return reply.code(400).send({ error: "invalid folder id" });
     const body = RenameFolderSchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: "invalid folder" });
-    try {
-      const folder = await renameFolder(params.data.id, body.data);
-      if (!folder) return reply.code(404).send({ error: "folder not found" });
-      return FolderSchema.parse(folder);
-    } catch (error) {
-      if (error instanceof ConflictError) {
-        return reply.code(409).send({ error: "a folder with this name already exists here" });
-      }
-      throw error;
-    }
+    const folder = await renameFolder(params.data.id, body.data);
+    if (!folder) return reply.code(404).send({ error: "folder not found" });
+    return FolderSchema.parse(folder);
   });
 
   // A null targetFolderId unfiles, so the same endpoint covers both gestures.
   app.post("/api/move", async (request, reply) => {
     const parsed = MoveEntriesSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid move" });
-    try {
-      return MoveEntriesResponseSchema.parse(await moveEntries(parsed.data));
-    } catch (error) {
-      if (error instanceof UnknownFolderError) return reply.code(400).send({ error: "unknown target folder" });
-      if (error instanceof ConflictError) return reply.code(409).send({ error: "already filed in the target folder" });
-      throw error;
-    }
+    return MoveEntriesResponseSchema.parse(await moveEntries(parsed.data));
   });
 
   app.post("/api/delete", async (request, reply) => {

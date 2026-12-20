@@ -4,6 +4,7 @@
 // backend identity rides on the SVAR items.
 import {
   DeleteEntriesResponseSchema,
+  FileUnfiledDocumentsResponseSchema,
   MoveEntriesResponseSchema,
   type DeleteEntriesInput,
   type DeleteEntriesResponse,
@@ -11,6 +12,15 @@ import {
   type MoveEntriesResponse,
 } from "../../shared/index";
 import { apiError, apiFetch } from "./client";
+
+export async function fileUnfiledDocuments(papraDocumentIds: string[], folderId: string): Promise<string[]> {
+  const res = await apiFetch("/folders/file-unfiled", {
+    method: "POST",
+    body: JSON.stringify({ papraDocumentIds, folderId }),
+  });
+  if (!res.ok) throw await apiError(res, `POST /api/folders/file-unfiled failed: ${res.status}`);
+  return FileUnfiledDocumentsResponseSchema.parse(await res.json()).filedDocumentIds;
+}
 
 export async function moveEntries(input: MoveEntriesInput): Promise<MoveEntriesResponse> {
   const res = await apiFetch("/move", { method: "POST", body: JSON.stringify(input) });

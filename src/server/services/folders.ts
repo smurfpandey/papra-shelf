@@ -5,11 +5,13 @@
 // Two failure modes are translated at this boundary (services/errors.ts): an
 // unknown parent/target folder, and a name or placement that already exists.
 import { getDb } from "../lib/db.js";
+import { sql } from "kysely";
 import type {
   CreateFolderInput,
   DeleteEntriesInput,
   DeleteEntriesResponse,
   Folder,
+  FolderSearchMatch,
   MoveEntriesInput,
   MoveEntriesResponse,
   RenameFolderInput,
@@ -38,6 +40,52 @@ export async function createFolder(input: CreateFolderInput): Promise<Folder> {
     if (isConflict(error)) throw new ConflictError("a folder with this name already exists here");
     throw error;
   }
+}
+
+export async function searchFolders(search: string): Promise<{ matches: FolderSearchMatch[]; hasMore: boolean }> {
+  const limit = 200;
+  interface FolderPathRow {
+    target_id: string;
+    parent_id: string | null;
+    path_ids: string[];
+    path_names: string[];
+  }
+  const result = await sql<FolderPathRow>`
+    WITH RECURSIVE folder_paths AS (
+      SELECT
+        id AS target_id,
+        parent_id,
+        ARRAY[id]::uuid[] AS path_ids,
+        ARRAY[name]::text[] AS path_names
+      FROM folders
+      WHERE strpos(lower(name), lower(${search})) > 0
+      UNION ALL
+      SELECT
+        folder_paths.target_id,
+        parent.parent_id,
+        ARRAY[parent.id] || folder_paths.path_ids,
+        ARRAY[parent.name] || folder_paths.path_names
+      FROM folders AS parent
+      INNER JOIN folder_paths ON parent.id = folder_paths.parent_id
+    )
+    SELECT target_id, parent_id, path_ids, path_names
+    FROM folder_paths
+    WHERE parent_id IS NULL
+    ORDER BY lower(path_names[array_length(path_names, 1)]), target_id
+    LIMIT ${limit + 1}
+  `.execute(getDb());
+
+  return {
+    matches: result.rows.slice(0, limit).map((row) => ({
+      folderId: row.target_id,
+      path: row.path_ids.map((id, index) => ({
+        id,
+        parentId: index === 0 ? null : row.path_ids[index - 1],
+        name: row.path_names[index],
+      })),
+    })),
+    hasMore: result.rows.length > limit,
+  };
 }
 
 export async function renameFolder(id: string, input: RenameFolderInput): Promise<Folder | null> {

@@ -41,6 +41,10 @@ export interface FilemanagerApi {
   on: (action: string, cb: (ev: any) => unknown) => void;
   exec: (action: string, ev: unknown) => Promise<unknown>;
   getFile: (id: string) => (SvarItem & Record<string, unknown>) | null;
+  getState: () => {
+    activePanel: 0 | 1;
+    panels: Array<{ selected: string[] }>;
+  };
 }
 
 /** SVAR splits ids on "/": sanitize one path segment. */

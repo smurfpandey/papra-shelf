@@ -4,12 +4,13 @@ import { Filemanager, Willow } from "@svar-ui/vue-filemanager";
 import type { IParsedEntity, TContextMenuType } from "@svar-ui/vue-filemanager";
 import "@svar-ui/vue-filemanager/all.css";
 import { AuthRequiredError, logout } from "./api/client";
-import { createFolder, renameFolder } from "./api/folders";
-import { deleteEntries, moveEntries } from "./api/entries";
+import { createFolder, renameFolder, searchFolders } from "./api/folders";
+import { deleteEntries, fileUnfiledDocuments, moveEntries } from "./api/entries";
 import { fetchTree } from "./api/tree";
 import { importDocument, searchPapra, uploadDocument } from "./api/papra";
-import { UPLOAD_MAX_FILE_BYTES, type TreeItem } from "../shared/index";
+import { UNFILED_FOLDER_ID, UPLOAD_MAX_FILE_BYTES, type TreeItem } from "../shared/index";
 import ImportDialog from "./explorer/ImportDialog.vue";
+import FolderPicker from "./explorer/FolderPicker.vue";
 import {
   ensureVirtualFolders,
   toBranchSvarItems,
@@ -93,6 +94,8 @@ const currentFolder = ref<{ svarId: string; shelfId: string } | null>(null);
 // Import dialog state. lastImportQuery survives closes so reopening restores it.
 const importOpen = ref(false);
 const lastImportQuery = ref("");
+const folderPickerOpen = ref(false);
+const selectedUnfiledDocumentIds = ref<string[]>([]);
 // Upload: the hidden file input behind the header button and the body-menu
 // entry. Files go to Papra one request at a time (see onUploadPicked), so the
 // progress badge can name the file in flight.
@@ -103,6 +106,7 @@ const uploadBadge = computed(() => {
   const progress = uploadProgress.value;
   return progress === null ? null : `uploading ${progress.done + 1}/${progress.total}…`;
 });
+const isUnfiledBranch = computed(() => activeBranch.value?.shelfId === UNFILED_FOLDER_ID);
 const MAX_UPLOAD_MB = Math.round(UPLOAD_MAX_FILE_BYTES / (1024 * 1024));
 // Deep-link search budget: locating a nested folder crawls branches top-down.
 const MAX_LOCATE_REQUESTS = 100;
@@ -218,6 +222,47 @@ function menuOptions(mode: TContextMenuType, item?: IParsedEntity) {
 function openImport(): void {
   if (!currentFolder.value) return;
   importOpen.value = true;
+}
+
+function refreshUnfiledSelection(): void {
+  const api = fmApi;
+  if (!api || !isUnfiledBranch.value) {
+    selectedUnfiledDocumentIds.value = [];
+    return;
+  }
+  const state = api.getState();
+  const selected = state.panels[state.activePanel]?.selected ?? [];
+  selectedUnfiledDocumentIds.value = selected
+    .map((id) => api.getFile(id))
+    .filter((entry): entry is SvarItem & Record<string, unknown> =>
+      entry?.shelfKind === "document" && entry.shelfFolderId === UNFILED_FOLDER_ID,
+    )
+    .map((entry) => entry.shelfId)
+    .filter((id): id is string => typeof id === "string");
+}
+
+function openFolderPicker(): void {
+  refreshUnfiledSelection();
+  if (selectedUnfiledDocumentIds.value.length > 0) folderPickerOpen.value = true;
+}
+
+async function fetchFolderPickerChildren(folderId: string | null): Promise<TreeItem[]> {
+  const items: TreeItem[] = [];
+  let offset = 0;
+  for (;;) {
+    const page = await fetchTree(folderId, offset);
+    items.push(...page.items);
+    if (!page.hasMore) return items;
+    offset += page.items.length;
+  }
+}
+
+async function confirmUnfiledFiling(folderId: string): Promise<void> {
+  await fileUnfiledDocuments(selectedUnfiledDocumentIds.value, folderId);
+  invalidateBranchPages();
+  selectedUnfiledDocumentIds.value = [];
+  const branch = activeBranch.value;
+  if (branch) await refreshBranch(branch.svarId, branch.shelfId ?? UNFILED_FOLDER_ID);
 }
 
 /** Open the OS file picker, with the current folder as the destination. The
@@ -523,6 +568,9 @@ function onInit(api: unknown) {
   // Current-folder tracking runs for programmatic navigations too (deep links,
   // history), so only the history push itself is guarded. The active branch is
   // what infinite scroll appends to, so it is tracked before that guard.
+  fm.on("select-file", () => {
+    queueMicrotask(refreshUnfiledSelection);
+  });
   fm.on("set-path", (ev: { id?: string }) => {
     const entry = ev?.id ? fm.getFile(ev.id) : null;
     currentFolder.value =
@@ -534,6 +582,8 @@ function onInit(api: unknown) {
       svarId,
       shelfId: svarId === ROOT_SVAR_ID ? null : entry?.shelfId ?? null,
     };
+    if (entry?.shelfId !== UNFILED_FOLDER_ID) selectedUnfiledDocumentIds.value = [];
+    else refreshUnfiledSelection();
     if (applyingHistoryEntry || !ev?.id) return;
     notice.value = null;
     writeFolderParam(entry?.shelfId ?? null);
@@ -823,6 +873,13 @@ onUnmounted(() => {
       <header class="shelf-bar">
         <h1>PapraShelf</h1>
         <button
+          v-if="isUnfiledBranch && selectedUnfiledDocumentIds.length"
+          class="shelf-action"
+          @click="openFolderPicker"
+        >
+          Add to folder ({{ selectedUnfiledDocumentIds.length }})
+        </button>
+        <button
           v-if="currentFolder"
           class="shelf-action"
           :disabled="uploading"
@@ -863,6 +920,14 @@ onUnmounted(() => {
         :menuOptions="menuOptions"
         mode="cards"
         preview
+      />
+      <FolderPicker
+        v-if="folderPickerOpen"
+        :document-count="selectedUnfiledDocumentIds.length"
+        :fetch-children="fetchFolderPickerChildren"
+        :search-folders="searchFolders"
+        :on-confirm="confirmUnfiledFiling"
+        @close="folderPickerOpen = false"
       />
       <ImportDialog
         v-if="importOpen && currentFolder"

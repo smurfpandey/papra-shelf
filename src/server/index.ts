@@ -24,6 +24,9 @@ import { registerMeRoutes } from "./routes/me.js";
 import { registerTreeRoutes } from "./routes/tree.js";
 import { registerFolderRoutes } from "./routes/folders.js";
 import { registerDocumentRoutes } from "./routes/documents.js";
+import { ConflictError, UnknownFolderError } from "./services/errors.js";
+import { PapraUpstreamError } from "./lib/papra-client.js";
+import { UploadRejected } from "./lib/upload-stream.js";
 
 assertRequiredEnv();
 
@@ -108,9 +111,14 @@ app.addHook("onRequest", async (request, reply) => {
   }
 });
 
-// The error contract: upstream statuses pass through, a 413 keeps its own
-// message, and anything unexpected is logged and hidden behind a 500.
+// The error contract: domain errors map to their HTTP status, upstream
+// statuses pass through as 502 by default, a 413 keeps its own message, and
+// anything unexpected is logged and hidden behind a 500.
 app.setErrorHandler((error, request, reply) => {
+  if (error instanceof UploadRejected) return reply.code(error.status).send({ error: error.message });
+  if (error instanceof UnknownFolderError) return reply.code(404).send({ error: error.message });
+  if (error instanceof ConflictError) return reply.code(409).send({ error: error.message });
+  if (error instanceof PapraUpstreamError) return reply.code(502).send({ error: "Papra unavailable" });
   const details = typeof error === "object" && error !== null
     ? (error as { statusCode?: unknown; name?: unknown; code?: unknown })
     : {};
@@ -139,3 +147,20 @@ app.addHook("onClose", async () => {
 await serveWeb(app);
 
 await app.listen({ port: env.port, host: "0.0.0.0" });
+
+let shuttingDown = false;
+const shutdown = async (signal: string): Promise<void> => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  app.log.info({ signal }, "shutting down");
+  try {
+    await app.close();
+    process.exit(0);
+  } catch (error) {
+    app.log.error({ err: error, signal }, "shutdown failed");
+    process.exit(1);
+  }
+};
+
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
+process.once("SIGINT", () => void shutdown("SIGINT"));

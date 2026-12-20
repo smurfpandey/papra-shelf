@@ -9,9 +9,10 @@
 // accounting an upload needs.
 import type { Readable } from "node:stream";
 import { getDb } from "../lib/db.js";
+import { env } from "../lib/env.js";
 import { getPapraDocument, listPapraDocuments, uploadPapraDocument, type PapraDocSummary } from "../lib/papra-client.js";
 import { capUploadStream, readUploadFilePart, rejectOversizedUpload, UploadRejected } from "../lib/upload-stream.js";
-import type { ImportDocumentInput, Placement } from "../../shared/index.js";
+import type { FileUnfiledDocumentsInput, ImportDocumentInput, Placement } from "../../shared/index.js";
 import { UnknownFolderError, isUnknownFolder } from "./errors.js";
 import { folderExists } from "./folders.js";
 import { upsertPapraDocumentRefs } from "./sync.js";
@@ -53,6 +54,34 @@ export async function importDocument(input: ImportDocumentInput): Promise<Placem
   const document = await getPapraDocument(input.papraDocumentId);
   if (!document) return null;
   return placeDocument(document, input.folderId);
+}
+
+/** Add a filing for cached Papra documents that are still Unfiled. */
+export async function fileUnfiledDocuments(input: FileUnfiledDocumentsInput): Promise<string[]> {
+  if (!(await folderExists(input.folderId))) throw new UnknownFolderError("unknown destination folder");
+  const orgId = env.papra.orgId;
+  if (!orgId) throw new Error("PAPRA_ORG_ID is not set");
+  try {
+    const inserted = await getDb()
+      .insertInto("placements")
+      .columns(["document_id", "folder_id"])
+      .expression((eb) =>
+        eb
+          .selectFrom("papra_documents as pd")
+          .leftJoin("placements as p", "p.document_id", "pd.papra_document_id")
+          .select(["pd.papra_document_id", eb.val(input.folderId).as("folder_id")])
+          .where("pd.papra_org_id", "=", orgId)
+          .where("pd.papra_document_id", "in", input.papraDocumentIds)
+          .where("p.id", "is", null),
+      )
+      .onConflict((oc) => oc.columns(["document_id", "folder_id"]).doNothing())
+      .returning("document_id")
+      .execute();
+    return inserted.map((row) => row.document_id);
+  } catch (error) {
+    if (isUnknownFolder(error)) throw new UnknownFolderError("unknown destination folder");
+    throw error;
+  }
 }
 
 /** Search the org's documents in Papra; with no query, list them all. A thin

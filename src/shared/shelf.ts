@@ -114,6 +114,31 @@ export interface DeleteEntriesResponse {
   deletedPlacementIds: string[];
 }
 
+export interface FolderPathNode {
+  id: string;
+  parentId: string | null;
+  name: string;
+}
+
+export interface FolderSearchMatch {
+  folderId: string;
+  path: FolderPathNode[];
+}
+
+export interface FolderSearchResponse {
+  matches: FolderSearchMatch[];
+  hasMore: boolean;
+}
+
+export interface FileUnfiledDocumentsInput {
+  papraDocumentIds: string[];
+  folderId: string;
+}
+
+export interface FileUnfiledDocumentsResponse {
+  filedDocumentIds: string[];
+}
+
 export interface ImportDocumentInput {
   papraDocumentId: string;
   folderId: string;

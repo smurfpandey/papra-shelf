@@ -10,41 +10,28 @@ import {
   UploadDocumentQuerySchema,
 } from "../../shared/index.js";
 import { PapraUpstreamError } from "../lib/papra-client.js";
-import { UploadRejected } from "../lib/upload-stream.js";
 import { importDocument, searchDocuments, uploadDocument } from "../services/documents.js";
-import { UnknownFolderError } from "../services/errors.js";
 
 export async function registerDocumentRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/papra/documents", async (request, reply) => {
     const parsed = PapraDocumentsQuerySchema.safeParse(request.query);
     if (!parsed.success) return reply.code(400).send({ error: "invalid document query" });
-    try {
-      const documents = await searchDocuments(parsed.data.search);
-      return PapraDocumentListResponseSchema.parse({
-        documents: documents.map((document) => ({
-          papraDocumentId: document.id,
-          name: document.name,
-          ...(document.mimeType ? { mimeType: document.mimeType } : {}),
-        })),
-      });
-    } catch (error) {
-      if (error instanceof PapraUpstreamError) return reply.code(502).send({ error: "Papra unavailable" });
-      throw error;
-    }
+    const documents = await searchDocuments(parsed.data.search);
+    return PapraDocumentListResponseSchema.parse({
+      documents: documents.map((document) => ({
+        papraDocumentId: document.id,
+        name: document.name,
+        ...(document.mimeType ? { mimeType: document.mimeType } : {}),
+      })),
+    });
   });
 
   app.post("/api/import", async (request, reply) => {
     const parsed = ImportDocumentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid import" });
-    try {
-      const placement = await importDocument(parsed.data);
-      if (!placement) return reply.code(404).send({ error: "document not found in Papra" });
-      return ImportDocumentResponseSchema.parse({ placement });
-    } catch (error) {
-      if (error instanceof UnknownFolderError) return reply.code(400).send({ error: "unknown destination folder" });
-      if (error instanceof PapraUpstreamError) return reply.code(502).send({ error: "Papra unavailable" });
-      throw error;
-    }
+    const placement = await importDocument(parsed.data);
+    if (!placement) return reply.code(404).send({ error: "document not found in Papra" });
+    return ImportDocumentResponseSchema.parse({ placement });
   });
 
   app.post("/api/upload", async (request, reply) => {
@@ -64,17 +51,12 @@ export async function registerDocumentRoutes(app: FastifyInstance): Promise<void
       request.log.info({ documentId: placement.documentId, folderId, fileName }, "papra upload filed");
       return ImportDocumentResponseSchema.parse({ placement });
     } catch (error) {
-      // The byte cap aborts with its own reason, so an over-cap upload is
-      // answered 413 instead of the network failure it would otherwise look like.
-      if (error instanceof UploadRejected) return reply.code(error.status).send({ error: error.message });
-      if (error instanceof UnknownFolderError) return reply.code(404).send({ error: "unknown destination folder" });
       if (error instanceof PapraUpstreamError) {
         // Papra refusing the file is a client-visible problem, not an outage.
         if (error.status === 413) return reply.code(413).send({ error: "Papra rejected the file: too large" });
         if (error.status >= 400 && error.status < 500) {
           return reply.code(400).send({ error: "Papra rejected the file" });
         }
-        return reply.code(502).send({ error: "Papra unavailable" });
       }
       throw error;
     }
