@@ -77,7 +77,7 @@ function applySecurityHeaders(reply: FastifyReply): void {
   reply.header("Cross-Origin-Resource-Policy", "same-origin");
   reply.header(
     "Content-Security-Policy",
-    "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'",
+    "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://cdn.svar.dev; img-src 'self' data: blob: https://cdn.svar.dev; font-src 'self' data: https://cdn.svar.dev; connect-src 'self'",
   );
   if (new URL(env.appBaseUrl).protocol === "https:") {
     reply.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
